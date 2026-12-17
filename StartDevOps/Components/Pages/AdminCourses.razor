@@ -1,0 +1,267 @@
+@page "/admin/courses"
+@rendermode InteractiveServer
+@using StartDevOps.Services
+@using StartDevOps.Models
+@inject CourseService CourseService
+@inject TaskService TaskService
+
+<div class="page-admin">
+    <div class="admin-header">
+        <h1><i class="fas fa-graduation-cap"></i> Курсы</h1>
+        <p>Курс — название и упорядоченный список теоретических уроков и лабораторных работ</p>
+    </div>
+
+    <div class="admin-toolbar">
+        @if (!_editing)
+        {
+            <button class="btn btn-primary" @onclick="StartCreate">
+                <i class="fas fa-plus"></i> Создать курс
+            </button>
+        }
+        <a class="btn btn-secondary" href="/admin/lessons"><i class="fas fa-book-open"></i> Уроки</a>
+        <a class="btn btn-secondary" href="/admin/labs"><i class="fas fa-flask"></i> Лабораторные</a>
+        <a class="btn btn-secondary" href="/lessons"><i class="fas fa-book"></i> К разделу «Уроки»</a>
+    </div>
+
+    @if (!_editing)
+    {
+        @if (_courses.Count == 0)
+        {
+            <div class="tasks-empty">
+                <i class="fas fa-inbox"></i>
+                <h2>Курсов пока нет</h2>
+                <p>Нажмите «Создать курс», чтобы добавить первый курс</p>
+            </div>
+        }
+        else
+        {
+            <table class="admin-table">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Название</th>
+                        <th>Уроки</th>
+                        <th>Лабораторные</th>
+                        <th>Действия</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var course in _courses)
+                    {
+                        <tr>
+                            <td>@course.Id</td>
+                            <td class="cell-title">@course.Title</td>
+                            <td><span class="badge">@course.GetLessonIds().Count</span></td>
+                            <td><span class="badge lab-badge">@course.GetLabIds().Count</span></td>
+                            <td class="cell-actions">
+                                <a class="btn btn-secondary btn-sm" href="/courses/@course.Id" title="Открыть"><i class="fas fa-eye"></i></a>
+                                <button class="btn btn-warning btn-sm" @onclick="() => StartEdit(course)" title="Редактировать"><i class="fas fa-edit"></i></button>
+                                <button class="btn btn-danger btn-sm" @onclick="() => ConfirmDelete(course)" title="Удалить"><i class="fas fa-trash"></i></button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+
+        @if (_deleteCourse != null)
+        {
+            <div class="modal-overlay" @onclick="CancelDelete">
+                <div class="modal" @onclick:stopPropagation="true">
+                    <h3><i class="fas fa-exclamation-triangle"></i> Удалить курс?</h3>
+                    <p>Курс «@(_deleteCourse.Title)» будет удалён. Сами уроки и лабораторные останутся.</p>
+                    <div class="modal-actions">
+                        <button class="btn btn-secondary" @onclick="CancelDelete">Отмена</button>
+                        <button class="btn btn-danger" @onclick="DoDelete"><i class="fas fa-trash"></i> Удалить</button>
+                    </div>
+                </div>
+            </div>
+        }
+    }
+    else
+    {
+        <div class="task-editor">
+            <h2>@(_form.Id == 0 ? "Новый курс" : $"Редактирование курса #@_form.Id")</h2>
+
+            <label class="field">
+                <span>Название</span>
+                <input type="text" @bind="_form.Title" placeholder="Например: Основы Linux для DevOps" />
+            </label>
+
+            <div class="field">
+                <span>Теоретические уроки (в порядке прохождения)</span>
+                <p class="field-hint">Выберите уроки, которые войдут в курс. Отметка повторяется —
+                    второй раз уберите отметку с другого элемента, если хотите изменить порядок.</p>
+
+                @if (_allLessons.Count == 0)
+                {
+                    <p class="field-hint">Нет доступных уроков. Сначала создайте их на странице
+                        <a href="/admin/lessons"><i class="fas fa-book-open"></i> Теоретические уроки</a>.</p>
+                }
+
+                <div class="lab-task-picker">
+                    @foreach (var lesson in _allLessons)
+                    {
+                        var l = lesson;
+                        var selected = _selectedLessonIds.Contains(l.Id);
+                        var order = _selectedLessonIds.IndexOf(l.Id);
+                        <label class="lab-task-option @(selected ? "selected" : "")">
+                            <input type="checkbox" checked="@selected"
+                                   @onchange="@(e => ToggleItem(_selectedLessonIds, l.Id, e.Value is bool b && b))" />
+                            <span class="lab-task-order">@(selected ? (order + 1).ToString() : "—")</span>
+                            <span class="lab-task-title"><i class="fas fa-book-open"></i> @l.Title</span>
+                        </label>
+                    }
+                </div>
+            </div>
+
+            <div class="field">
+                <span>Лабораторные работы (в порядке прохождения)</span>
+                <p class="field-hint">Выберите лабораторные, которые войдут в курс.</p>
+
+                @if (_allLabs.Count == 0)
+                {
+                    <p class="field-hint">Нет доступных лабораторных. Сначала создайте их в
+                        <a href="/admin/labs"><i class="fas fa-flask"></i> Лабораторных</a>.</p>
+                }
+
+                <div class="lab-task-picker">
+                    @foreach (var lab in _allLabs)
+                    {
+                        var lb = lab;
+                        var selected = _selectedLabIds.Contains(lb.Id);
+                        var order = _selectedLabIds.IndexOf(lb.Id);
+                        <label class="lab-task-option @(selected ? "selected" : "")">
+                            <input type="checkbox" checked="@selected"
+                                   @onchange="@(e => ToggleItem(_selectedLabIds, lb.Id, e.Value is bool b && b))" />
+                            <span class="lab-task-order">@(selected ? (order + 1).ToString() : "—")</span>
+                            <span class="lab-task-title"><i class="fas fa-flask"></i> @lb.Title</span>
+                        </label>
+                    }
+                </div>
+            </div>
+
+            @if (!string.IsNullOrEmpty(_error))
+            {
+                <div class="admin-error"><i class="fas fa-exclamation-circle"></i> @_error</div>
+            }
+
+            <div class="editor-actions">
+                <button class="btn btn-success" @onclick="Save">
+                    <i class="fas fa-save"></i> Сохранить
+                </button>
+                <button class="btn btn-secondary" @onclick="CancelEdit">Отмена</button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Course> _courses = new();
+    private List<Lesson> _allLessons = new();
+    private List<Laboratory> _allLabs = new();
+    private Course _form = new();
+    private List<int> _selectedLessonIds = new();
+    private List<int> _selectedLabIds = new();
+    private bool _editing = false;
+    private string _error = "";
+    private Course? _deleteCourse;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        _courses = await CourseService.GetCoursesAsync();
+        _allLessons = await CourseService.GetLessonsAsync();
+        _allLabs = await TaskService.GetLabsAsync();
+    }
+
+    private void StartCreate()
+    {
+        _form = new Course();
+        _selectedLessonIds = new List<int>();
+        _selectedLabIds = new List<int>();
+        _error = "";
+        _editing = true;
+    }
+
+    private void StartEdit(Course course)
+    {
+        _form = new Course
+        {
+            Id = course.Id,
+            Title = course.Title,
+            LessonIdsJson = course.LessonIdsJson,
+            LabIdsJson = course.LabIdsJson
+        };
+        _selectedLessonIds = course.GetLessonIds();
+        _selectedLabIds = course.GetLabIds();
+        _error = "";
+        _editing = true;
+    }
+
+    private void CancelEdit()
+    {
+        _editing = false;
+        _error = "";
+    }
+
+    private static void ToggleItem(List<int> list, int id, bool add)
+    {
+        if (add)
+        {
+            if (!list.Contains(id)) list.Add(id);
+        }
+        else
+        {
+            list.Remove(id);
+        }
+    }
+
+    private async Task Save()
+    {
+        _error = "";
+        if (string.IsNullOrWhiteSpace(_form.Title))
+        {
+            _error = "Укажите название курса";
+            return;
+        }
+        if (_selectedLessonIds.Count == 0 && _selectedLabIds.Count == 0)
+        {
+            _error = "Добавьте в курс хотя бы один урок или лабораторную";
+            return;
+        }
+
+        _form.LessonIds = _selectedLessonIds;
+        _form.LabIds = _selectedLabIds;
+
+        if (_form.Id == 0)
+        {
+            await CourseService.CreateCourseAsync(_form);
+        }
+        else
+        {
+            await CourseService.UpdateCourseAsync(_form);
+        }
+
+        await Load();
+        _editing = false;
+    }
+
+    private void ConfirmDelete(Course course) => _deleteCourse = course;
+
+    private void CancelDelete() => _deleteCourse = null;
+
+    private async Task DoDelete()
+    {
+        if (_deleteCourse != null)
+        {
+            await CourseService.DeleteCourseAsync(_deleteCourse.Id);
+            await Load();
+        }
+        _deleteCourse = null;
+    }
+}

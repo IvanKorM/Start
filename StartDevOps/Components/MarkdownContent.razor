@@ -1,0 +1,10 @@
+@* Рендер отформатированного HTML-контента урока (Markdown → безопасный HTML). *@
+<div class="md-content">
+    @((MarkupString)Html)
+</div>
+
+@code {
+    [Parameter] public string Content { get; set; } = "";
+
+    private string Html => MarkdownRenderer.RenderLessonContent(Content);
+}

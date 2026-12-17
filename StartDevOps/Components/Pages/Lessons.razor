@@ -1,0 +1,53 @@
+@page "/lessons"
+@rendermode InteractiveServer
+@using StartDevOps.Services
+@using StartDevOps.Models
+@inject CourseService CourseService
+
+<div class="page-home">
+    <div class="practice-header">
+        <h1><i class="fas fa-book" style="color: var(--accent-primary);"></i> Уроки</h1>
+        <p>Курсы: теоретические уроки и лабораторные работы. Выбирайте курс и проходите материалы по порядку.</p>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="tasks-loading">Загрузка курсов...</div>
+    }
+    else if (_courses.Count == 0)
+    {
+        <div class="tasks-empty">
+            <i class="fas fa-inbox"></i>
+            <h2>Курсы пока недоступны</h2>
+            <p>Скоро здесь появятся курсы с теоретическими уроками и лабораторными работами.</p>
+        </div>
+    }
+    else
+    {
+        <div class="features-grid">
+            @foreach (var course in _courses)
+            {
+                <a class="feature-card course-card" href="/courses/@course.Id">
+                    <div class="feature-icon"><i class="fas fa-graduation-cap"></i></div>
+                    <h3>@course.Title</h3>
+                    <p class="course-meta">
+                        <span><i class="fas fa-book-open"></i> Уроков: @course.GetLessonIds().Count</span>
+                        <span><i class="fas fa-flask"></i> Лабораторных: @course.GetLabIds().Count</span>
+                    </p>
+                    <p class="course-open">Открыть курс <i class="fas fa-arrow-right"></i></p>
+                </a>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<Course> _courses = new();
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _courses = await CourseService.GetCoursesAsync();
+        _loading = false;
+    }
+}

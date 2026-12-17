@@ -1,0 +1,264 @@
+@* Markdown-редактор с панелью инструментов (как Atlassian Text Formatting) и предпросмотром. *@
+<div class="md-editor">
+    <div class="md-toolbar" role="toolbar">
+        <div class="md-tool-group">
+            <select class="md-heading-select" title="Стиль абзаца / заголовок"
+                    @onchange="OnHeadingSelected">
+                <option value="">Абзац</option>
+                <option value="# ">Заголовок 1</option>
+                <option value="## ">Заголовок 2</option>
+                <option value="### ">Заголовок 3</option>
+                <option value="#### ">Заголовок 4</option>
+            </select>
+        </div>
+        <span class="md-tool-sep"></span>
+        <div class="md-tool-group">
+            <button type="button" class="md-tool-btn" title="Жирный (Ctrl+B)" @onclick="OnBold">
+                <i class="fas fa-bold"></i>
+            </button>
+            <button type="button" class="md-tool-btn" title="Курсив (Ctrl+I)" @onclick="OnItalic">
+                <i class="fas fa-italic"></i>
+            </button>
+            <button type="button" class="md-tool-btn" title="Зачёркнутый" @onclick="OnStrike">
+                <i class="fas fa-strikethrough"></i>
+            </button>
+            <button type="button" class="md-tool-btn" title="Строчный код" @onclick="OnInlineCode">
+                <i class="fas fa-code"></i>
+            </button>
+        </div>
+        <span class="md-tool-sep"></span>
+        <div class="md-tool-group">
+            <button type="button" class="md-tool-btn" title="Маркированный список" @onclick="OnUl">
+                <i class="fas fa-list-ul"></i>
+            </button>
+            <button type="button" class="md-tool-btn" title="Нумерованный список" @onclick="NumberLines">
+                <i class="fas fa-list-ol"></i>
+            </button>
+            <button type="button" class="md-tool-btn" title="Цитата" @onclick="OnQuote">
+                <i class="fas fa-quote-left"></i>
+            </button>
+        </div>
+        <span class="md-tool-sep"></span>
+        <div class="md-tool-group">
+            <button type="button" class="md-tool-btn" title="Вставить ссылку" @onclick="InsertLink">
+                <i class="fas fa-link"></i>
+            </button>
+            <button type="button" class="md-tool-btn" title="Вставить картинку по URL" @onclick="InsertImage">
+                <i class="fas fa-image"></i>
+            </button>
+            <label class="md-tool-btn md-tool-file" title="Загрузить картинку или видео с устройства">
+                <i class="fas fa-upload"></i>
+                <InputFile OnChange="OnFileSelected" accept="image/*,video/*" />
+            </label>
+            <button type="button" class="md-tool-btn" title="Видео (YouTube / прямой URL)" @onclick="InsertVideo">
+                <i class="fas fa-video"></i>
+            </button>
+        </div>
+        <span class="md-tool-sep"></span>
+        <div class="md-tool-group">
+            <button type="button" class="md-tool-btn" title="Блок кода (bash, yaml, python...)" @onclick="OnCode">
+                <i class="fas fa-file-code"></i> Код
+            </button>
+            <button type="button" class="md-tool-btn md-tool-console" title="Команды bash и вывод консоли (с кнопкой «Копировать»)"
+                    @onclick="OnConsole">
+                <i class="fas fa-terminal"></i> Консоль
+            </button>
+            <button type="button" class="md-tool-btn" title="Оглавление (автосписок заголовков)" @onclick="OnToc">
+                <i class="fas fa-sitemap"></i>
+            </button>
+            <button type="button" class="md-tool-btn" title="Горизонтальная линия" @onclick="OnHr">
+                <i class="fas fa-minus"></i>
+            </button>
+        </div>
+        <span class="md-tool-spacer"></span>
+        <div class="md-tool-group">
+            <button type="button" class="md-tool-btn @(Preview ? "active" : "")" title="Предпросмотр" @onclick="TogglePreview">
+                <i class="fas fa-eye"></i> Превью
+            </button>
+        </div>
+    </div>
+
+    @if (Preview)
+    {
+        <div class="md-preview-area">
+            <MarkdownContent Content="@Text" />
+        </div>
+    }
+    else
+    {
+        <textarea class="md-textarea" rows="@Rows" @ref="_textarea"
+                  @bind="Text" @bind:event="oninput"
+                  placeholder="@Placeholder"></textarea>
+    }
+    <div class="md-hint">
+        <i class="fas fa-circle-info"></i>
+        Markdown: <code># Заголовок</code>, <code>**жирный**</code>, <code>*курсив*</code>,
+        <code>```bash</code> — код/консоль с копированием, <code>![alt](url)</code> — картинки,
+        <code>@VideoHint</code> — видео, <code>[TOC]</code> — оглавление
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Text { get; set; } = "";
+    [Parameter] public EventCallback<string> TextChanged { get; set; }
+    [Parameter] public int Rows { get; set; } = 14;
+    [Parameter] public string Placeholder { get; set; } = "Теоретический материал урока (Markdown)...";
+
+    private bool Preview { get; set; }
+    private ElementReference _textarea;
+
+    private static string VideoHint => "@{video}URL";
+
+    private Task OnBold() => WrapSelection("**", "**");
+    private Task OnItalic() => WrapSelection("*", "*");
+    private Task OnStrike() => WrapSelection("~~", "~~");
+    private Task OnInlineCode() => WrapSelection("`", "`");
+    private Task OnUl() => PrefixLines("- ");
+    private Task OnQuote() => PrefixLines("> ");
+    private Task OnCode() => InsertCodeBlock("");
+    private Task OnConsole() => InsertCodeBlock("bash");
+    private Task OnToc() => InsertBlock("[TOC]");
+    private Task OnHr() => InsertBlock("---");
+
+    private void TogglePreview() => Preview = !Preview;
+
+    private async Task SetText(string value)
+    {
+        Text = value;
+        await TextChanged.InvokeAsync(value);
+    }
+
+    /// <summary>Оборачивает выделение маркерами или вставляет плейсхолдер.</summary>
+    private async Task WrapSelection(string before, string after)
+    {
+        var (start, end, _) = GetSelection();
+        var selected = Text[start..end];
+        var inner = string.IsNullOrEmpty(selected) ? "текст" : selected;
+        var newText = Text[..start] + before + inner + after + Text[end..];
+        await SetText(newText);
+        Preview = false;
+    }
+
+    /// <summary>Добавляет префикс к каждой выделенной строке.</summary>
+    private async Task PrefixLines(string prefix)
+    {
+        var (start, end, _) = GetSelection();
+        var (lineStart, lineEnd) = ExpandToLines(start, end);
+        var block = Text[lineStart..lineEnd];
+        var replaced = string.Join("\n", block.Split('\n').Select(l => prefix + l.TrimStart()));
+        await SetText(Text[..lineStart] + replaced + Text[lineEnd..]);
+        Preview = false;
+    }
+
+    private async Task NumberLines()
+    {
+        var (start, end, _) = GetSelection();
+        var (lineStart, lineEnd) = ExpandToLines(start, end);
+        var lines = Text[lineStart..lineEnd].Split('\n');
+        var sb = new System.Text.StringBuilder();
+        for (int i = 0; i < lines.Length; i++)
+        {
+            if (i > 0) sb.Append('\n');
+            sb.Append($"{i + 1}. {lines[i].TrimStart()}");
+        }
+        await SetText(Text[..lineStart] + sb + Text[lineEnd..]);
+        Preview = false;
+    }
+
+    /// <summary>Меняет (или добавляет) префикс заголовка у первой строки выделения.</summary>
+    private async Task OnHeadingSelected(ChangeEventArgs e)
+    {
+        var prefix = e.Value?.ToString() ?? "";
+        var (start, _, _) = GetSelection();
+        var lineStart = Text.LastIndexOf('\n', Math.Max(0, start - 1)) + 1;
+        var lineEnd = Text.IndexOf('\n', lineStart);
+        if (lineEnd < 0) lineEnd = Text.Length;
+
+        var line = Text[lineStart..lineEnd];
+        var clean = System.Text.RegularExpressions.Regex.Replace(line, @"^#{1,6}\s*", "");
+        var newLine = prefix + clean;
+        await SetText(Text[..lineStart] + newLine + Text[lineEnd..]);
+        Preview = false;
+    }
+
+    private async Task InsertBlock(string block)
+    {
+        var (start, end, _) = GetSelection();
+        var prefix = start == 0 || Text[start - 1] == '\n' ? "" : "\n";
+        var suffix = end >= Text.Length || Text[end] == '\n' ? "\n" : "\n\n";
+        await SetText(Text[..start] + prefix + block + suffix + Text[end..]);
+        Preview = false;
+    }
+
+    private async Task InsertCodeBlock(string lang)
+    {
+        var (start, end, _) = GetSelection();
+        var selected = Text[start..end];
+        var body = string.IsNullOrEmpty(selected) ? "# ваш код здесь\nls -la" : selected;
+        var fence = "```" + lang + "\n" + body + "\n```";
+        var prefix = start == 0 || Text[start - 1] == '\n' ? "" : "\n";
+        await SetText(Text[..start] + prefix + fence + "\n" + Text[end..]);
+        Preview = false;
+    }
+
+    private async Task InsertLink()
+    {
+        var (start, end, _) = GetSelection();
+        var text = string.IsNullOrEmpty(Text[start..end]) ? "текст ссылки" : Text[start..end];
+        await SetText(Text[..start] + $"[{text}](https://example.com)" + Text[end..]);
+        Preview = false;
+    }
+
+    private async Task InsertImage()
+    {
+        var (start, _, _) = GetSelection();
+        await SetText(Text[..start] + "![Описание](https://example.com/image.png)" + Text[start..]);
+        Preview = false;
+    }
+
+    private async Task InsertVideo()
+    {
+        var (start, _, _) = GetSelection();
+        await SetText(Text[..start] + "@{video}https://www.youtube.com/watch?v=dQw4w9WgXcQ" + Text[start..]);
+        Preview = false;
+    }
+
+    /// <summary>Загрузка файла (картинка/видео) → data URI в контент.</summary>
+    private async Task OnFileSelected(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file == null) return;
+
+        const long maxBytes = 5 * 1024 * 1024; // 5 МБ
+        if (file.Size > maxBytes)
+        {
+            await SetText(Text + $"\n\n> ⚠ Файл «{file.Name}» больше 5 МБ и не был вставлен.\n\n");
+            return;
+        }
+
+        var contentType = file.ContentType ?? "application/octet-stream";
+        using var ms = new MemoryStream();
+        await file.OpenReadStream(maxBytes).CopyToAsync(ms);
+        var dataUri = $"data:{contentType};base64,{Convert.ToBase64String(ms.ToArray())}";
+
+        var markdown = contentType.StartsWith("video/")
+            ? $"@{{video}}{dataUri}"
+            : $"![{file.Name}]({dataUri})";
+
+        await InsertBlock(markdown);
+    }
+
+    private (int Start, int End, int Length) GetSelection()
+    {
+        // Реальная позиция курсора недоступна без JS — вставляем в конец текста.
+        return Preview ? (Text.Length, Text.Length, 0) : (Text.Length, Text.Length, 0);
+    }
+
+    private (int LineStart, int LineEnd) ExpandToLines(int start, int end)
+    {
+        var lineStart = Text.LastIndexOf('\n', Math.Max(0, start - 1)) + 1;
+        var lineEnd = Text.IndexOf('\n', Math.Max(end, lineStart));
+        if (lineEnd < 0) lineEnd = Text.Length;
+        return (lineStart, lineEnd);
+    }
+}

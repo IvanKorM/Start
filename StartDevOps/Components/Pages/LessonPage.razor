@@ -1,0 +1,65 @@
+@page "/lessons/{LessonId:int}"
+@rendermode InteractiveServer
+@using StartDevOps.Services
+@using StartDevOps.Models
+@using StartDevOps.Components
+@inject CourseService CourseService
+
+<div class="page-tasks">
+    <div class="tasks-header">
+        <h1><i class="fas fa-book-open"></i> Теоретический урок</h1>
+        <p>Материал для изучения</p>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="tasks-loading">Загрузка урока...</div>
+    }
+    else if (_lesson == null)
+    {
+        <div class="tasks-empty">
+            <i class="fas fa-inbox"></i>
+            <h2>Урок не найден</h2>
+            <p>Вернитесь в раздел <a href="/lessons"><i class="fas fa-book"></i> Уроки</a></p>
+        </div>
+    }
+    else
+    {
+        <a class="btn btn-secondary btn-sm back-btn" href="/lessons">
+            <i class="fas fa-arrow-left"></i> К урокам
+        </a>
+
+        <div class="task-detail-card lab-info-card">
+            <h2>@_lesson.Title</h2>
+            <MarkdownContent Content="@_lesson.Content" />
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int LessonId { get; set; }
+
+    private Lesson? _lesson;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Load();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lesson == null || _lesson.Id != LessonId)
+        {
+            await Load();
+        }
+    }
+
+    private async Task Load()
+    {
+        _loading = true;
+        _lesson = await CourseService.GetLessonByIdAsync(LessonId);
+        _loading = false;
+        StateHasChanged();
+    }
+}
