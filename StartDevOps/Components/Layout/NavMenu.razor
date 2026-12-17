@@ -1,4 +1,6 @@
 @implements IDisposable
+@inject UserContext UserContext
+@inject NavigationManager Navigation
 
 <nav class="sidebar @(_isExpanded ? "expanded" : "")"
      @onmouseenter="Expand"
@@ -59,10 +61,13 @@
             <span class="nav-label">Шпаргалка</span>
         </NavLink>
 
-        <NavLink href="/admin" class="nav-item">
-            <i class="fas fa-user-shield"></i>
-            <span class="nav-label">Администратор</span>
-        </NavLink>
+        @if (UserContext.IsAdmin)
+        {
+            <NavLink href="/admin" class="nav-item nav-item-admin">
+                <i class="fas fa-user-shield"></i>
+                <span class="nav-label">Администратор</span>
+            </NavLink>
+        }
 
         <NavLink href="/settings" class="nav-item">
             <i class="fas fa-cog"></i>
@@ -71,6 +76,38 @@
     </div>
 
     <div class="sidebar-footer">
+        @if (UserContext.IsAuthenticated && UserContext.CurrentUser != null)
+        {
+            <a href="/profile" class="nav-item sidebar-user">
+                @if (!string.IsNullOrEmpty(UserContext.CurrentUser.AvatarUrl))
+                {
+                    <img class="user-avatar" src="@UserContext.CurrentUser.AvatarUrl" alt="avatar" referrerpolicy="no-referrer" />
+                }
+                else
+                {
+                    <i class="fas fa-user-circle"></i>
+                }
+                <span class="nav-label user-name">
+                    @UserContext.CurrentUser.DisplayName
+                    @if (UserContext.CurrentUser.IsAdmin)
+                    {
+                        <span class="admin-badge">ADMIN</span>
+                    }
+                </span>
+            </a>
+            <a href="/logout" class="nav-item" title="Выйти">
+                <i class="fas fa-sign-out-alt"></i>
+                <span class="nav-label">Выйти</span>
+            </a>
+        }
+        else
+        {
+            <a href="/login" class="nav-item">
+                <i class="fab fa-google"></i>
+                <span class="nav-label">Войти</span>
+            </a>
+        }
+
         <div class="nav-item">
             <i class="fas fa-info-circle"></i>
             <span class="nav-label">v1.0.0</span>

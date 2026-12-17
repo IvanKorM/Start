@@ -22,6 +22,7 @@ public class AppDbContext : DbContext
             entity.HasKey(e => e.Id);
             entity.Property(e => e.Username).HasMaxLength(100);
             entity.Property(e => e.DisplayName).HasMaxLength(200);
+            entity.HasIndex(e => e.Email).IsUnique();
         });
 
         modelBuilder.Entity<VmSession>(entity =>

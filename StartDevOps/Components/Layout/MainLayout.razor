@@ -1,8 +1,82 @@
 @inherits LayoutComponentBase
+@implements IDisposable
+@inject NavigationManager Navigation
+@inject AuthService AuthService
+@inject UserContext UserContext
+@inject IHttpContextAccessor HttpContextAccessor
 
 <div class="app-container">
     <NavMenu />
     <main class="main-content">
-        @Body
+        @if (!_initialized)
+        {
+            <div class="auth-loading"><i class="fas fa-circle-notch fa-spin"></i></div>
+        }
+        else if (!UserContext.IsAuthenticated && Navigation.ToBaseRelativePath(Navigation.Uri) != "login")
+        {
+            <div class="auth-required">
+                <div class="auth-required-card">
+                    <i class="fas fa-lock"></i>
+                    <h2>Требуется вход</h2>
+                    <p>Чтобы пользоваться StartDevOps, войдите через Google.</p>
+                    <a class="btn btn-primary" href="/login?returnUrl=@Uri.EscapeDataString("/" + Navigation.ToBaseRelativePath(Navigation.Uri))">
+                        Перейти на страницу входа
+                    </a>
+                </div>
+            </div>
+        }
+        else
+        {
+            @Body
+        }
     </main>
 </div>
+
+@code {
+    private bool _initialized;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshFromHttpContextAsync();
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        // При полном переходе (например, возврат с /login или после logout) перечитываем cookie-сессию
+        _ = InvokeAsync(async () =>
+        {
+            await RefreshFromHttpContextAsync();
+            StateHasChanged();
+        });
+    }
+
+    private async Task RefreshFromHttpContextAsync()
+    {
+        try
+        {
+            var http = HttpContextAccessor.HttpContext;
+            if (http?.User.Identity?.IsAuthenticated == true)
+            {
+                await UserContext.RestoreFromPrincipalAsync(http.User);
+            }
+            else
+            {
+                UserContext.Clear();
+            }
+        }
+        catch
+        {
+            UserContext.Clear();
+        }
+        finally
+        {
+            _initialized = true;
+        }
+    }
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
+}

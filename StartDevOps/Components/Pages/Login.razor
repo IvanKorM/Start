@@ -1,0 +1,81 @@
+@page "/login"
+@inject NavigationManager Navigation
+@inject IConfiguration Configuration
+
+<div class="login-page">
+    <div class="login-card">
+        <div class="login-logo">
+            <i class="fas fa-terminal"></i>
+        </div>
+        <h1>StartDevOps</h1>
+        <p class="login-subtitle">Войдите, чтобы продолжить обучение</p>
+
+        @if (_googleEnabled)
+        {
+            <a class="btn btn-google" href="/auth/google?returnUrl=@Uri.EscapeDataString(_returnUrl)">
+                <svg viewBox="0 0 24 24" width="18" height="18" xmlns="http://www.w3.org/2000/svg">
+                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z"/>
+                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                    <path fill="#FBBC05" d="M5.84 14.11c-.22-.66-.35-1.36-.35-2.11s.13-1.45.35-2.11V7.05H2.18A10.97 10.97 0 0 0 1 12c0 1.77.43 3.45 1.18 4.95l3.66-2.84z"/>
+                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.05l3.66 2.84c.87-2.6 3.3-4.51 6.16-4.51z"/>
+                </svg>
+                Войти через Google
+            </a>
+        }
+        else
+        {
+            <div class="login-demo-note">
+                <i class="fas fa-flask"></i>
+                <span>Google OAuth не настроен — доступен демо-режим входа.<br />
+                Для боевого режима укажите <code>Authentication:Google:ClientId</code> и <code>ClientSecret</code> в appsettings.json.</span>
+            </div>
+            <form method="post" action="/auth/demo-login">
+                <input type="hidden" name="email" value="demo@@startdevops.local" />
+                <button type="submit" class="btn btn-google btn-demo">
+                    <i class="fas fa-user"></i> Войти как студент (демо)
+                </button>
+            </form>
+            @if (_adminEmail != null)
+            {
+                <form method="post" action="/auth/demo-login">
+                    <input type="hidden" name="email" value="@_adminEmail" />
+                    <button type="submit" class="btn btn-google btn-demo btn-demo-admin">
+                        <i class="fas fa-user-shield"></i> Войти как администратор (@_adminEmail)
+                    </button>
+                </form>
+            }
+        }
+
+        @if (_error != null)
+        {
+            <div class="login-error">
+                <i class="fas fa-exclamation-triangle"></i> @_error
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private bool _googleEnabled;
+    private string? _error;
+    private string? _adminEmail;
+    private string _returnUrl = "/";
+
+    protected override void OnInitialized()
+    {
+        _googleEnabled = !string.IsNullOrWhiteSpace(Configuration["Authentication:Google:ClientId"])
+                      && !string.IsNullOrWhiteSpace(Configuration["Authentication:Google:ClientSecret"]);
+
+        _adminEmail = Configuration.GetSection("Authentication:AdminEmails").Get<string[]>()?.FirstOrDefault()?.Trim();
+
+        var uri = new Uri(Navigation.Uri);
+        var returnUrl = System.Web.HttpUtility.ParseQueryString(uri.Query)["returnUrl"];
+        if (!string.IsNullOrWhiteSpace(returnUrl) && returnUrl.StartsWith('/') && !returnUrl.StartsWith("//"))
+            _returnUrl = returnUrl;
+
+        _error = uri.Query.Contains("error=google") ? "Не удалось выполнить вход через Google. Попробуйте ещё раз."
+               : uri.Query.Contains("error=blocked") ? "Ваш аккаунт заблокирован. Обратитесь к администратору."
+               : uri.Query.Contains("error=demo") ? "Демо-вход недоступен: пользователь не найден или заблокирован."
+               : null;
+    }
+}

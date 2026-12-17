@@ -1,0 +1,20 @@
+@inject UserContext UserContext
+
+@if (UserContext.IsAdmin)
+{
+    @ChildContent
+}
+else
+{
+    <div class="access-denied">
+        <i class="fas fa-user-shield"></i>
+        <h2>Доступ запрещён</h2>
+        <p>Этот раздел доступен только администраторам.</p>
+        <a class="btn btn-primary" href="/login?returnUrl=@ReturnUrl">Войти как администратор</a>
+    </div>
+}
+
+@code {
+    [Parameter] public string ReturnUrl { get; set; } = "/admin";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}
